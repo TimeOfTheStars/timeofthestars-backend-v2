@@ -169,10 +169,18 @@ async def competition_players_with_stats(db: AsyncSession, competition_id: int) 
     roster = roster_res.scalars().all()
 
     # агрегаты по (player_id, team_id) в рамках соревнования
+    goalie_interval = (
+        GamePlayerStat.is_goalie
+        & (Game.status == "finished")
+        & (GamePlayerStat.minutes_played > 0)
+        & GamePlayerStat.goals_against.is_not(None)
+    )
     agg_res = await db.execute(
         select(
             GamePlayerStat.player_id,
             GamePlayerStat.team_id,
+            func.sum(GamePlayerStat.minutes_played).filter(goalie_interval).label("goalie_minutes"),
+            func.sum(GamePlayerStat.goals_against).filter(goalie_interval).label("goalie_goals_against"),
             func.count(GamePlayerStat.id).label("games"),
             func.coalesce(func.sum(GamePlayerStat.goals), 0).label("goals"),
             func.coalesce(func.sum(GamePlayerStat.assists), 0).label("assists"),
@@ -193,6 +201,8 @@ async def competition_players_with_stats(db: AsyncSession, competition_id: int) 
                 "player": PlayerRead.model_validate(cp.player),
                 "team_id": cp.team_id,
                 "number": cp.number,
+                "goalie_minutes": s.goalie_minutes if s else None,
+                "goalie_goals_against": s.goalie_goals_against if s else None,
                 "contract": cp.contract,
                 "goals": s.goals if s else 0,
                 "assists": s.assists if s else 0,

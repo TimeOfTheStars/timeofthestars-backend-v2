@@ -101,4 +101,6 @@ class CompetitionPlayerWithStats(BaseModel):
     assists: int = 0
     points: int = 0
     penalties: int = 0
+    goalie_minutes: int | None = None
+    goalie_goals_against: int | None = None
     games: int = 0
