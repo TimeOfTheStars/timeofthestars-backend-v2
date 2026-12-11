@@ -40,10 +40,19 @@ class PlayerTeamStat(BaseModel):
     totals: PlayerStatTotals
 
 
+class PlayerRegistration(BaseModel):
+    team_id: int
+    team_name: str
+    competition_id: int
+    competition_name: str
+    number: int | None
+
+
 class PlayerStatsBreakdown(BaseModel):
     player_id: int
     career: PlayerStatTotals
     by_competition: list[PlayerCompetitionStat] = []
+    registrations: list[PlayerRegistration] = []
     by_team: list[PlayerTeamStat] = []
 
 

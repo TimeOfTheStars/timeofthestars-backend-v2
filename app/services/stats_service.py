@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
     Competition,
+    CompetitionPlayer,
     CompetitionTeam,
     Game,
     GamePlayerStat,
@@ -149,7 +150,23 @@ async def player_breakdown(
         for r in by_team_res.all()
     ]
 
+    registrations = await db.execute(
+        select(
+            Team.id.label("team_id"), Team.name.label("team_name"),
+            Competition.id.label("competition_id"), Competition.name.label("competition_name"),
+            CompetitionPlayer.number,
+        )
+        .select_from(CompetitionPlayer)
+        .join(Team, Team.id == CompetitionPlayer.team_id)
+        .join(Competition, Competition.id == CompetitionPlayer.competition_id)
+        .where(
+            CompetitionPlayer.player_id == player_id,
+            Competition.end_date.is_(None) | (Competition.end_date >= func.current_date()),
+        )
+        .order_by(Team.name, Competition.start_date.desc(), Competition.id)
+    )
     return PlayerStatsBreakdown(
+        registrations=registrations.mappings().all(),
         player_id=player_id, career=career, by_competition=by_competition, by_team=by_team
     )
 
@@ -157,8 +174,6 @@ async def player_breakdown(
 async def competition_players_with_stats(db: AsyncSession, competition_id: int) -> list[dict]:
     """Состав соревнования + агрегированная статистика каждого игрока в нём."""
     from sqlalchemy.orm import selectinload
-
-    from app.models import CompetitionPlayer
 
     roster_res = await db.execute(
         select(CompetitionPlayer)
