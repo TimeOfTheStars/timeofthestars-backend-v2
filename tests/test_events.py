@@ -547,3 +547,31 @@ def test_video_url_at_keeps_existing_query_and_handles_gaps():
     assert video_url_at("https://vk.ru/video?z=1", 2705) == "https://vk.ru/video?z=1&t=45m5s"
     assert video_url_at(None, 10) is None
     assert video_url_at(VIDEO, None) is None
+
+
+async def test_protocol_version_covers_events_even_without_score_changes(client, auth):
+    env = await _setup(client, auth)
+    path = f"/api/v1/games/{env['game']['id']}"
+    header = "X-Protocol-Version"
+    original = await client.get(path)
+    headers = {**auth, header: original.headers[header]}
+    event = {
+        "type": "goal", "time_seconds": 200, "team_id": env["a"]["id"],
+        "player_id": env["scorer"]["id"],
+    }
+    written = await _save(client, headers, env, [event])
+    assert written.status_code == 200
+    assert written.headers[header] != original.headers[header]
+
+    stale = await _save(client, headers, env, [])
+    assert stale.status_code == 412
+    latest = await client.get(path)
+    assert latest.headers[header] == written.headers[header]
+    assert latest.json()["events"] == written.json()["events"]
+    assert latest.json()["events"][0]["time_seconds"] == 200
+
+    headers[header] = latest.headers[header]
+    next_write = await _save(client, headers, env, [{**event, "time_seconds": 350}])
+    assert next_write.status_code == 200
+    assert [e["time_seconds"] for e in next_write.json()["events"]] == [350]
+    assert next_write.headers[header] != latest.headers[header]
